@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from "react";
+import React, { Suspense, useEffect, useState } from "react";
+import { lazyWithRetry } from "../../utils/lazyWithRetry.js";
 import { Badge } from "../../components/Badge.jsx";
 import { TInput, TArea } from "../../components/FormFields.jsx";
 import {
@@ -9,7 +10,12 @@ import {
   desativarCoordenador,
 } from "../../services/firebase.js";
 
+const LazyCoordinadorPage = lazyWithRetry(() =>
+  import("../coord/CoordinadorPage.jsx").then((m) => ({ default: m.CoordinadorPage }))
+);
+
 export function CoordenadoresTab({ unidades, showT, isMob }) {
+  const [verComo, setVerComo] = useState(null);
   const [coordPendentes, setCoordPendentes] = useState([]);
   const [coordAprovadas, setCoordAprovadas] = useState([]);
   const [coordRejeitadas, setCoordRejeitadas] = useState([]);
@@ -188,15 +194,16 @@ export function CoordenadoresTab({ unidades, showT, isMob }) {
           <Badge label={coord.status === "pendente_aprovacao" ? "Pendente" : coord.status === "aprovada" ? "Aprovada" : coord.status === "rejeitada" ? "Rejeitada" : "Desativada"} c={colors} />
         </div>
 
-        {action && (
-          <div style={{ display: "flex", gap: 6, marginTop: 12, flexWrap: "wrap" }}>
-            {action.buttons.map((btn) => (
-              <button key={btn.label} onClick={() => action.onAction(btn.action)} style={{ ...bs, flex: 1, fontSize: 12, color: btn.color || "#334155" }}>
-                {btn.label}
-              </button>
-            ))}
-          </div>
-        )}
+        <div style={{ display: "flex", gap: 6, marginTop: 12, flexWrap: "wrap" }}>
+          <button onClick={() => setVerComo(coord)} style={{ ...bs, flex: 1, fontSize: 12, color: "#1351B4" }}>
+            Ver como coordenadora
+          </button>
+          {action?.buttons.map((btn) => (
+            <button key={btn.label} onClick={() => action.onAction(btn.action)} style={{ ...bs, flex: 1, fontSize: 12, color: btn.color || "#334155" }}>
+              {btn.label}
+            </button>
+          ))}
+        </div>
       </div>
     );
   };
@@ -205,6 +212,16 @@ export function CoordenadoresTab({ unidades, showT, isMob }) {
     return (
       <div style={{ padding: 24, textAlign: "center" }}>
         <p style={{ color: "#64748b" }}>Carregando coordenadores...</p>
+      </div>
+    );
+  }
+
+  if (verComo) {
+    return (
+      <div style={{ position: "fixed", inset: 0, zIndex: 1000, overflowY: "auto", background: "var(--gov-bg)" }}>
+        <Suspense fallback={<div style={{ padding: 24, textAlign: "center", color: "#64748b" }}>Abrindo a tela da coordenadora…</div>}>
+          <LazyCoordinadorPage token={verComo.uid} coordData={verComo} onLogout={() => setVerComo(null)} readOnly />
+        </Suspense>
       </div>
     );
   }

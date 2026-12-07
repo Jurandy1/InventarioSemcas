@@ -125,7 +125,12 @@ function maskSituacao(situacao) {
   return situacao === "Permuta" ? "Em uso" : situacao;
 }
 
-export function CoordinadorPage({ token, coordData, onLogout }) {
+/**
+ * readOnly: visualização do administrador ("Ver como coordenadora") — mostra a
+ * tela exatamente como a coordenadora vê, mas sem salvar, fotografar, fechar o
+ * inventário nem verificar o status de acesso dela. onLogout fecha a visualização.
+ */
+export function CoordinadorPage({ token, coordData, onLogout, readOnly = false }) {
   const [itens, setItens] = useState([]);
   const [found, setFound] = useState([]);
   const [locais, setLocais] = useState([]);
@@ -171,7 +176,7 @@ export function CoordinadorPage({ token, coordData, onLogout }) {
   };
 
   useEffect(() => {
-    if (!coordData?.uid) return;
+    if (!coordData?.uid || readOnly) return;
 
     const checkStatus = async () => {
       if (document.visibilityState === "hidden") return;
@@ -194,7 +199,7 @@ export function CoordinadorPage({ token, coordData, onLogout }) {
     checkStatus();
     const interval = setInterval(checkStatus, 30000);
     return () => clearInterval(interval);
-  }, [coordData?.uid, onLogout]);
+  }, [coordData?.uid, onLogout, readOnly]);
 
   useEffect(() => {
     async function load() {
@@ -354,7 +359,7 @@ export function CoordinadorPage({ token, coordData, onLogout }) {
   };
 
   const saveItem = async () => {
-    if (!detItem) return;
+    if (!detItem || readOnly) return;
     if (isCampanhaFechada(campanha)) {
       showT("Inventário fechado — alterações não permitidas");
       return;
@@ -497,11 +502,17 @@ export function CoordinadorPage({ token, coordData, onLogout }) {
           </div>
           <div className="gov-header__actions">
             <button type="button" className="gov-btn gov-btn--ghost" onClick={onLogout}>
-              Sair
+              {readOnly ? "Voltar ao painel" : "Sair"}
             </button>
           </div>
         </div>
       </header>
+
+      {readOnly && (
+        <div className="gov-banner gov-banner--info" style={{ borderRadius: 0, textAlign: "center", fontSize: 12, fontWeight: 600 }}>
+          Visualização do administrador — você está vendo a tela como {coordDisplayName(coordData)} vê. Somente leitura: nada é salvo.
+        </div>
+      )}
 
       <div style={{ maxWidth: 1200, margin: "0 auto", padding: isMob ? 12 : 24 }}>
         {campanhaFechada && (
@@ -789,7 +800,7 @@ export function CoordinadorPage({ token, coordData, onLogout }) {
               <button onClick={exportExcel} style={{ ...bp, fontSize: 12, background: "#0f766e" }}>
                 Exportar Excel
               </button>
-              {!campanhaFechada && (
+              {!campanhaFechada && !readOnly && (
                 <button
                   onClick={async () => {
                     if (!window.confirm("Fechar o inventário? Inventariantes não poderão registrar novos itens.")) return;
@@ -944,9 +955,11 @@ export function CoordinadorPage({ token, coordData, onLogout }) {
               <p style={{ margin: 0, fontSize: 12, fontWeight: 800, color: "#0f172a" }}>
                 {isRegistroInventariante(foundMap[detItem.id]) ? "Fotos da verificação" : "Fotos"}
               </p>
-              <button onClick={() => setModal("camera")} style={{ ...bp, padding: "9px 12px", fontSize: 12 }}>
-                Tirar / adicionar
-              </button>
+              {!readOnly && (
+                <button onClick={() => setModal("camera")} style={{ ...bp, padding: "9px 12px", fontSize: 12 }}>
+                  Tirar / adicionar
+                </button>
+              )}
             </div>
             <p style={{ margin: "8px 0 0", fontSize: 11, color: "#64748b" }}>
               {detExistingUrls.length + detNewBase64.length} foto(s)
@@ -954,10 +967,12 @@ export function CoordinadorPage({ token, coordData, onLogout }) {
           </div>
 
           <div style={{ display: "flex", gap: 9, marginTop: 16, flexWrap: "wrap" }}>
-            <button onClick={() => { setModal(null); setDetItem(null); }} style={{ ...bs, flex: 1 }}>Cancelar</button>
-            <button onClick={saveItem} disabled={saving} style={{ ...bp, flex: 1, background: "#16a34a", opacity: saving ? 0.8 : 1 }}>
-              Salvar
-            </button>
+            <button onClick={() => { setModal(null); setDetItem(null); }} style={{ ...bs, flex: 1 }}>{readOnly ? "Fechar" : "Cancelar"}</button>
+            {!readOnly && (
+              <button onClick={saveItem} disabled={saving} style={{ ...bp, flex: 1, background: "#16a34a", opacity: saving ? 0.8 : 1 }}>
+                Salvar
+              </button>
+            )}
           </div>
         </Overlay>
       )}
