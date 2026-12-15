@@ -17,22 +17,57 @@ export function normalizeMatchText(s) {
 }
 
 function matchWords(text) {
+  const stop = new Set(["com", "para", "por", "uma", "uns", "das", "dos", "the", "and"]);
   return normalizeMatchText(text)
     .split(" ")
-    .filter((w) => w.length > 2);
+    .filter((w) => w.length > 2 && !stop.has(w));
 }
 
-/** Sobreposição de palavras entre dois textos (0–1). */
+function editDistance(a, b) {
+  if (a === b) return 0;
+  if (!a.length) return b.length;
+  if (!b.length) return a.length;
+  let prev = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    const row = [i];
+    for (let j = 1; j <= b.length; j++) {
+      row[j] = Math.min(row[j - 1] + 1, prev[j] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    }
+    prev = row;
+  }
+  return prev[b.length];
+}
+
+function wordsMatch(a, b) {
+  if (a === b) return true;
+  if (Math.min(a.length, b.length) >= 5 && (a.startsWith(b) || b.startsWith(a))) return true;
+  const maxDistance = Math.min(a.length, b.length) >= 8 ? 2 : 1;
+  return Math.min(a.length, b.length) >= 5 && editDistance(a, b) <= maxDistance;
+}
+
+/** Sobreposição de palavras com tolerância a pequenos erros de digitação (0–1). */
 export function textSimilarity(a, b) {
   const wa = matchWords(a);
   const wb = matchWords(b);
   if (!wa.length || !wb.length) return 0;
-  const setB = new Set(wb);
+  const used = new Set();
   let hit = 0;
   for (const w of wa) {
-    if (setB.has(w)) hit++;
+    let best = -1;
+    for (let i = 0; i < wb.length; i++) {
+      if (used.has(i) || !wordsMatch(w, wb[i])) continue;
+      if (wb[i] === w) { best = i; break; }
+      if (best < 0 || Math.abs(w.length - wb[i].length) < Math.abs(w.length - wb[best].length)) best = i;
+    }
+    if (best >= 0) {
+      used.add(best);
+      hit++;
+    }
   }
-  return hit / Math.max(wa.length, wb.length);
+  // Média harmônica penaliza descrições que só compartilham uma palavra genérica.
+  const recall = hit / wa.length;
+  const precision = hit / wb.length;
+  return precision + recall ? (2 * precision * recall) / (precision + recall) : 0;
 }
 
 /** Compara marcas / fornecedores (RM MOVEIS, etc.). */
@@ -67,6 +102,7 @@ export function getAjusteSignals(ajusteItem, foundEntry) {
 export function scoreTomboMatch(ajusteItem, foundEntry, tomboItem) {
   const sig = getAjusteSignals(ajusteItem, foundEntry);
   const reasons = [];
+  const warnings = [];
   let score = 0;
 
   const marcaSim = labelSimilarity(sig.marca, tomboItem?.marca || "");
@@ -108,6 +144,9 @@ export function scoreTomboMatch(ajusteItem, foundEntry, tomboItem) {
   if (nfTombo && nfSig && nfTombo === nfSig) {
     score += 20;
     reasons.push("NF");
+  } else if (nfTombo && nfSig) {
+    warnings.push("NF diferente");
+    score -= 18;
   } else if (nfTombo && nfTombo.length >= 4) {
     const descNorm = normalizeMatchText(sig.descricao);
     if (descNorm.includes(nfTombo)) {
@@ -129,8 +168,9 @@ export function scoreTomboMatch(ajusteItem, foundEntry, tomboItem) {
   }
 
   return {
-    score: Math.min(100, score),
+    score: Math.max(0, Math.min(100, score)),
     reasons: [...new Set(reasons)],
+    warnings: [...new Set(warnings)],
     marcaSim,
     descSim,
   };

@@ -27,11 +27,13 @@ import { getItemCode } from "../helpers/appHelpers.js";
 import {
   tabFallback,
   LazyTombosPage,
+  LazyAcertoTombamentoPage,
   LazyDashboardPage,
   LazyInventarioPage,
   LazyBuscaPage,
   LazyItensPage,
   LazyNotasFiscaisPage,
+  LazyDoacoesPage,
   LazyFinalizadosPage,
   LazyCorrecaoNomesPage,
 } from "../lazyPages.jsx";
@@ -120,6 +122,13 @@ export function AppMainView({ ctx }) {
             invSubTab={inventario.invSubTab}
             setInvSubTab={inventario.setInvSubTab}
             unidades={unidades}
+            unidadesMontadas={locais.locais.filter((l) => l.tipoRegistro === "unidade_montada")}
+            onCreateUnidadeMontada={locais.createUnidadeMontada}
+            onCreateUnidadeAvulsa={async ({ nome }) => {
+              const entry = await locais.createUnidadeAvulsa({ nome });
+              await loadXlsx(true);
+              return entry;
+            }}
             unidadesAtivas={inventario.unidadesAtivas}
             pendingUnids={inventario.pendingUnids}
             setPendingUnids={inventario.setPendingUnids}
@@ -421,9 +430,45 @@ export function AppMainView({ ctx }) {
           </Suspense>
         )}
 
+        {tab === "doacoes" && (
+          <Suspense fallback={tabFallback}>
+            <LazyDoacoesPage
+              todosItens={todosItens}
+              foundMap={found.foundMap}
+              foundSet={found.foundSet}
+              unidades={unidades}
+              saveAtiva={inventario.saveAtiva}
+              onOpenItem={openDetModal}
+              onViewImage={onViewImage}
+              isMob={isMob}
+              inp={inp}
+              cd={cd}
+              bs={bs}
+            />
+          </Suspense>
+        )}
+
         {tab === "tombos" && (
           <Suspense fallback={tabFallback}>
             <LazyTombosPage tombosNE={found.tombosNE} tombosDup={tombosDup} tombosTab={tombosTab} setTombosTab={setTombosTab} isMob={isMob} bp={bp} bs={bs} cd={cd} />
+          </Suspense>
+        )}
+
+        {tab === "acerto" && (
+          <Suspense fallback={tabFallback}>
+            <LazyAcertoTombamentoPage
+              todosItens={todosItens}
+              foundMap={found.foundMap}
+              unidades={unidades}
+              locais={locais.locais}
+              isMob={isMob}
+              cd={cd}
+              inp={inp}
+              bp={bp}
+              bs={bs}
+              onViewImage={onViewImage}
+              onConfirm={confirmarTomboDivergente}
+            />
           </Suspense>
         )}
 

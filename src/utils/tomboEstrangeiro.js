@@ -25,9 +25,10 @@ function inPlanilha(id, planilhaSet) {
 }
 
 /** Itens encontrados cujo tombo (registro ou etiqueta) não consta na planilha da unidade. */
-export function getTombosDivergentes(foundMap, units, activeUnitIds = []) {
+export function getTombosDivergentes(foundMap, units, activeUnitIds = [], { includeAccepted = false } = {}) {
   const { byUnit, all } = buildPlanilhaIdSet(units, activeUnitIds);
   const unitSet = new Set(activeUnitIds || []);
+  const seenFound = new Set();
   const out = [];
 
   for (const rawId in foundMap || {}) {
@@ -35,9 +36,12 @@ export function getTombosDivergentes(foundMap, units, activeUnitIds = []) {
     if (!f) continue;
     const uid = f.unidadeId;
     if (unitSet.size && uid && !unitSet.has(uid)) continue;
-    if (f.tomboEstrangeiroOk) continue;
+    if (f.tomboEstrangeiroOk && !includeAccepted) continue;
 
     const pid = String(f.patrimonioId || rawId || "");
+    const normalizedPid = normalizePatrimonioId(pid);
+    if (seenFound.has(normalizedPid)) continue;
+    seenFound.add(normalizedPid);
     const planilha = uid ? byUnit.get(uid) || all : all;
     const ref = String(f.tomboReferencia || "").trim();
     const reasons = [];

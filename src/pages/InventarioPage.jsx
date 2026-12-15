@@ -57,6 +57,9 @@ export function InventarioPage({
   invSubTab,
   setInvSubTab,
   unidades,
+  unidadesMontadas = [],
+  onCreateUnidadeMontada,
+  onCreateUnidadeAvulsa,
   unidadesAtivas,
   pendingUnids,
   setPendingUnids,
@@ -138,6 +141,11 @@ export function InventarioPage({
   const [perPage, setPerPage] = useState(() => listLimits.perPage);
   const [expandedCats, setExpandedCats] = useState({});
   const [unidadeSearch, setUnidadeSearch] = useState("");
+  const [grupoNome, setGrupoNome] = useState("");
+  const [grupoUnidadesIds, setGrupoUnidadesIds] = useState(new Set());
+  const [salvandoGrupo, setSalvandoGrupo] = useState(false);
+  const [novaUnidadeNome, setNovaUnidadeNome] = useState("");
+  const [salvandoUnidadeAvulsa, setSalvandoUnidadeAvulsa] = useState(false);
   const [localNomeRapido, setLocalNomeRapido] = useState("");
   const [localSelecionadoId, setLocalSelecionadoId] = useState("");
   const [localAddSearch, setLocalAddSearch] = useState("");
@@ -340,6 +348,67 @@ export function InventarioPage({
             />
             Ocultar itens Incorporados (padrão ao iniciar)
           </label>
+
+          <div style={{ ...cd, marginBottom: 12, border: "1.5px solid #bae6fd", background: "#f0f9ff" }}>
+            <p style={{ margin: "0 0 5px", color: "#075985", fontSize: 13, fontWeight: 800 }}>Cadastrar unidade montada / sala compartilhada</p>
+            <p style={{ margin: "0 0 10px", color: "#475569", fontSize: 11, lineHeight: 1.5 }}>
+              Agrupe unidades do relatório que ficam no mesmo espaço físico. Os tombamentos continuam vinculados às unidades originais; ao usar o grupo, você inventaria todas juntas e pode associar a sala compartilhada.
+            </p>
+            {unidadesMontadas.length > 0 && <div style={{ display: "flex", gap: 7, flexWrap: "wrap", marginBottom: 10 }}>
+              {unidadesMontadas.map((grupo) => <button key={grupo.id} type="button" style={{ ...bs, fontSize: 11, padding: "7px 10px" }} onClick={() => {
+                const ids = grupo.unidadeIds || [];
+                setPendingUnids((prev) => new Set([...prev, ...ids]));
+                setActiveLocalId?.(grupo.id);
+                showT?.(`Grupo "${grupo.nome}" selecionado — confira as unidades e inicie o inventário`);
+              }}>Usar {grupo.nome} ({(grupo.unidadeIds || []).length})</button>)}
+            </div>}
+            <input value={grupoNome} onChange={(e) => setGrupoNome(e.target.value)} placeholder="Nome do espaço, por exemplo: Sede — salas compartilhadas" style={{ ...inp, width: "100%", marginBottom: 8 }} />
+            <div style={{ maxHeight: 150, overflowY: "auto", display: "grid", gridTemplateColumns: isMob ? "1fr" : "1fr 1fr", gap: 4, marginBottom: 10 }}>
+              {unidades.map((u) => <label key={u.id} style={{ display: "flex", gap: 7, alignItems: "flex-start", padding: 5, color: "#334155", fontSize: 11 }}>
+                <input type="checkbox" checked={grupoUnidadesIds.has(u.id)} onChange={() => setGrupoUnidadesIds((prev) => { const next = new Set(prev); next.has(u.id) ? next.delete(u.id) : next.add(u.id); return next; })} />
+                <span>{u.nome}</span>
+              </label>)}
+            </div>
+            <button type="button" disabled={salvandoGrupo || !grupoNome.trim() || !grupoUnidadesIds.size} style={{ ...bp, fontSize: 11, minHeight: 36, opacity: salvandoGrupo || !grupoNome.trim() || !grupoUnidadesIds.size ? 0.55 : 1 }} onClick={async () => {
+              setSalvandoGrupo(true);
+              try {
+                const group = await onCreateUnidadeMontada?.({ nome: grupoNome, unidadeIds: [...grupoUnidadesIds] });
+                if (group) {
+                  setGrupoNome("");
+                  setGrupoUnidadesIds(new Set());
+                  showT?.("Unidade montada cadastrada");
+                }
+              } catch (e) { showT?.(e?.message || "Não foi possível cadastrar a unidade montada"); }
+              finally { setSalvandoGrupo(false); }
+            }}>{salvandoGrupo ? "Salvando…" : "Cadastrar agrupamento"}</button>
+          </div>
+
+          <div style={{ ...cd, marginBottom: 12, border: "1.5px solid #bbf7d0", background: "#f0fdf4" }}>
+            <p style={{ margin: "0 0 5px", color: "#166534", fontSize: 13, fontWeight: 800 }}>Cadastrar outra unidade</p>
+            <p style={{ margin: "0 0 10px", color: "#475569", fontSize: 11, lineHeight: 1.5 }}>
+              Use quando a unidade não existir na planilha. Ela será adicionada à lista para receber registros manuais. Para reunir tombos de unidades já cadastradas, use o agrupamento acima.
+            </p>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+              <input value={novaUnidadeNome} onChange={(e) => setNovaUnidadeNome(e.target.value)} placeholder="Nome da nova unidade" style={{ ...inp, flex: "1 1 240px" }} />
+              <button type="button" disabled={salvandoUnidadeAvulsa || !novaUnidadeNome.trim()} style={{ ...bp, fontSize: 11, minHeight: 38, opacity: salvandoUnidadeAvulsa || !novaUnidadeNome.trim() ? 0.55 : 1 }} onClick={async () => {
+                const normalizeName = (value) => String(value || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLocaleLowerCase("pt-BR");
+                if (unidades.some((unit) => normalizeName(unit.nome) === normalizeName(novaUnidadeNome))) {
+                  showT?.("Essa unidade já consta na lista do relatório. Use o agrupamento para reuni-la a outras.");
+                  return;
+                }
+                setSalvandoUnidadeAvulsa(true);
+                try {
+                  const entry = await onCreateUnidadeAvulsa?.({ nome: novaUnidadeNome });
+                  if (entry) {
+                    setNovaUnidadeNome("");
+                    setPendingUnids((prev) => new Set([...prev, entry.id || entry._id]));
+                    showT?.(`Unidade "${entry.nome}" cadastrada`);
+                  }
+                } catch (e) { showT?.(e?.message || "Não foi possível cadastrar a unidade"); }
+                finally { setSalvandoUnidadeAvulsa(false); }
+              }}>{salvandoUnidadeAvulsa ? "Salvando…" : "Cadastrar unidade"}</button>
+            </div>
+          </div>
 
           {pendingUnids.size > 0 && (
             <div style={{ position: "sticky", top: 64, zIndex: 100, background: "#1351B4", borderRadius: 12, padding: "12px 16px", marginBottom: 12, display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, boxShadow: "0 4px 16px rgba(30,58,138,.35)", flexWrap: "wrap" }}>

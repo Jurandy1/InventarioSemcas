@@ -275,7 +275,7 @@ export function AjusteWorkbench({
                           Possível match na planilha
                         </p>
                         <div style={{ display: "grid", gap: 6 }}>
-                          {suggestions.map(({ item: cand, score, reasons }) => (
+                          {suggestions.map(({ item: cand, score, reasons, warnings }) => (
                             <button
                               key={cand.id}
                               type="button"
@@ -305,6 +305,9 @@ export function AjusteWorkbench({
                               </div>
                               {reasons?.length > 0 && (
                                 <p style={{ margin: "4px 0 0", fontSize: 10, color: "#64748b" }}>Coincidência: {reasons.join(", ")}</p>
+                              )}
+                              {warnings?.length > 0 && (
+                                <p style={{ margin: "3px 0 0", fontSize: 10, color: "#b45309", fontWeight: 700 }}>Divergência a conferir: {warnings.join(", ")}</p>
                               )}
                             </button>
                           ))}
@@ -401,6 +404,9 @@ export function AjusteWorkbench({
                     </p>
                     {match?.reasons?.length > 0 && isPro && (
                       <p style={{ margin: "2px 0 0", fontSize: 10, color: "#15803d", fontWeight: 600 }}>Match: {match.reasons.join(", ")}</p>
+                    )}
+                    {match?.warnings?.length > 0 && isPro && (
+                      <p style={{ margin: "2px 0 0", fontSize: 10, color: "#b45309", fontWeight: 700 }}>Conferir: {match.warnings.join(", ")}</p>
                     )}
                     <p style={{ margin: "2px 0 0", fontSize: 10, color: "#94a3b8", overflowWrap: "anywhere" }}>{buildOrigemLine(it)}</p>
                   </div>

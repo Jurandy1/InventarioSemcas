@@ -147,11 +147,6 @@ export function useAppData({ firebaseOk, state }) {
   const loadAfterAuth = React.useCallback(async () => {
     await loadXlsx(false);
     await Promise.all([found.loadFoundAndTombos([], { cacheOnly: true }), locais.loadLocais([], { cacheOnly: true })]);
-    // Atualiza em segundo plano com TODOS os registros do servidor, para que os
-    // menus Itens/Dashboard/Correção mostrem os encontrados sem sessão ativa.
-    found.loadFoundAndTombos([], { allUnits: true }).catch((e) => {
-      console.warn("Refresh completo do inventário falhou:", e?.message || e);
-    });
   }, [loadXlsx, found.loadFoundAndTombos, locais.loadLocais]);
 
   const auth = useAuth({ firebaseOk, loadAfterAuth, showT });
@@ -160,7 +155,6 @@ export function useAppData({ firebaseOk, state }) {
 
   useEffect(() => {
     if (!auth.logado) return;
-    campanhaState.refresh?.();
     if (auth.logado.role === "admin") {
       garantirCampanhaAberta([], auth.logado.email || "").catch(() => {});
     }
@@ -227,15 +221,19 @@ export function useAppData({ firebaseOk, state }) {
 
     // Nomes / Itens / Dashboard precisam do inventário de TODAS as unidades —
     // não só da sessão ativa de inventariar.
-    if (tab === "correcao" || tab === "itens" || tab === "dash") {
+    if (tab === "correcao" || tab === "itens" || tab === "dash" || tab === "acerto" || tab === "tombos" || tab === "doacoes") {
       found.loadFoundAndTombos([], { allUnits: true }).catch((e) => {
         console.warn("Refresh completo do inventário falhou:", e?.message || e);
       });
+      locais.loadLocais([], { localIds: Object.values(found.foundMap || {}).map((f) => f?.localId).filter(Boolean) });
       return;
     }
 
     const scopeUnits = finalizadoEdit?.units?.length ? finalizadoEdit.units : inventario.unidadesAtivas;
-    if (scopeUnits.length === 0) return;
+    if (scopeUnits.length === 0) {
+      if (tab === "inventario") locais.loadLocais([]);
+      return;
+    }
     const ids = scopeUnits.map((u) => u.id).filter(Boolean);
     const scopeItems = scopeUnits.flatMap((u) => u.itens.map((i) => ({ ...i, unidadeId: u.id, unidadeNome: u.nome })));
     const keepItemIds = scopeItems.map((i) => i.id);
@@ -273,8 +271,9 @@ export function useAppData({ firebaseOk, state }) {
     [unidades]
   );
 
+  // As sugestões varrem todo o inventário; só calcule quando uma tela/modal usa.
   const needsSugestoes =
-    tab === "inventario" || tab === "correcao" || modal === "manual" || modal === "detalhe" || modal === "semTombo";
+    tab === "correcao" || modal === "manual" || modal === "detalhe" || modal === "semTombo" || modal === "multi";
 
   const sugestoes = React.useMemo(() => {
     if (!needsSugestoes) return EMPTY_SUGESTOES;
@@ -320,13 +319,13 @@ export function useAppData({ firebaseOk, state }) {
   );
   const NF_PER_PAGE = 15;
 
-  const xlsxCorrompidos = todosItens.filter((i) => {
+  const xlsxCorrompidos = useMemo(() => todosItens.filter((i) => {
     const noText = !String(i.descricao || "").trim() && !String(i.especie || "").trim() && !String(i.fornecedor || "").trim() && !String(i.marca || "").trim();
     const noNums = !(Number(i.valor || 0) || 0) && !(Number(i.valorAtual || 0) || 0);
     const noDocs = !String(i.nf || "").trim() && !String(i.dataNF || "").trim() && !String(i.empenho || "").trim();
     const noDate = !String(i.data || "").trim();
     return noText && noNums && noDocs && noDate;
-  });
+  }), [todosItens]);
 
   const deferredSearch = useDeferredValue(search);
 
@@ -382,7 +381,9 @@ export function useAppData({ firebaseOk, state }) {
     { id: "busca", l: "Busca" },
     { id: "itens", l: "Itens" },
     { id: "nf", l: "Notas" },
+    { id: "doacoes", l: "Doações" },
     { id: "tombos", l: "Tombos", badge: tombosDup.length > 0 ? tombosDup.length : null },
+    { id: "acerto", l: "Acerto de tombamento", badge: null },
     { id: "dash", l: "Dashboard" },
     ...(canGerirCoord ? [{ id: "coordenadores", l: "Coordenadores" }] : []),
     ...(canGerirCoord ? [{ id: "correcao", l: "Nomes" }] : []),

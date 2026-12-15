@@ -1,7 +1,8 @@
 import { idbGet, idbSet } from "./db.js";
 
 const XLSX_PATH = `${import.meta.env.BASE_URL}patrimonio_por_unidade.xlsx`;
-const CACHE_KEY = "unidades_v5";
+// Nova chave para invalidar a planilha anterior em cache nos navegadores.
+const CACHE_KEY = "unidades_v7";
 const TTL = 24 * 60 * 60 * 1000;
 
 async function fetchWithTimeout(url, options = {}, timeoutMs = 15000) {
@@ -102,8 +103,12 @@ export function parseXLSX(wb, XLSX) {
       hdrs = row.map((h) => String(h).trim());
     } else if (!f.startsWith("Total") && hdrs && cur) {
       const patDigits = String(row[0] || "").trim().replace(/\D/g, "");
-      if (!/^\d{5,9}$/.test(patDigits)) continue;
-      const patId = patDigits.padStart(9, "0");
+      if (!/^\d{5,18}$/.test(patDigits)) continue;
+      const patId = patDigits.length <= 9
+        ? patDigits.padStart(9, "0")
+        : patDigits.length === 10 && patDigits.startsWith("00")
+          ? patDigits.replace(/^0+/, "").padStart(9, "0")
+          : patDigits;
       const g = (n) => {
         const i = hdrs.indexOf(n);
         return i >= 0 ? String(row[i] || "").trim() : "";

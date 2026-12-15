@@ -64,6 +64,14 @@ function NavIcon({ id, active, size = 18 }) {
           <path d="M14 7h.01" />
         </svg>
       );
+    case "acerto":
+      return (
+        <svg {...common}>
+          <path d="M4 5h16v14H4z" />
+          <path d="M8 9h8M8 13h5" />
+          <path d="m15 16 2 2 4-4" />
+        </svg>
+      );
     case "dash":
       return (
         <svg {...common}>
@@ -110,6 +118,7 @@ const MOBILE_NAV_LABELS = {
   itens: "Itens",
   nf: "NF",
   tombos: "Tomb.",
+  acerto: "Acerto",
   dash: "Dash",
   coordenadores: "Coord.",
   inventariantes: "Invit.",

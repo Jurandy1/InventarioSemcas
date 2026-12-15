@@ -113,6 +113,76 @@ export function useLocais() {
     return entry;
   }, []);
 
+  const createUnidadeMontada = useCallback(async ({ nome, unidadeIds = [] }) => {
+    const nomeLimpo = String(nome || "").trim();
+    const ids = [...new Set((unidadeIds || []).filter(Boolean))];
+    if (!nomeLimpo) throw new Error("Informe o nome da unidade montada.");
+    if (!ids.length) throw new Error("Selecione ao menos uma unidade do relatório.");
+    const signature = [...ids].sort().join("|");
+    const existing = (locaisRef.current || []).find((l) =>
+      l.tipoRegistro === "unidade_montada" &&
+      String(l.nome || "").trim().toLocaleLowerCase("pt-BR") === nomeLimpo.toLocaleLowerCase("pt-BR") &&
+      [...(l.unidadeIds || [])].sort().join("|") === signature
+    );
+    if (existing) return existing;
+
+    const id = `unim_${Date.now()}`;
+    const data = {
+      nome: nomeLimpo,
+      desc: "Agrupamento físico de unidades do relatório. Os tombamentos permanecem vinculados às unidades de origem.",
+      sessionId: "",
+      unidadeIds: ids,
+      unidadeId: ids[0],
+      tipoRegistro: "unidade_montada",
+      criadoEm: new Date().toISOString(),
+    };
+    const entry = { id, _id: id, ...data };
+    if (!navigator.onLine) {
+      await offlineManager.queueOperation("save", { collection: "locais", docId: id, content: data });
+    } else {
+      await fsSet("locais", id, data);
+    }
+    const next = mergeLocaisRecords(locaisRef.current || [], [entry]);
+    locaisRef.current = next;
+    setLocais(next);
+    bumpCacheBuster();
+    try { await setCachedData("locais", next); } catch {}
+    return entry;
+  }, []);
+
+  const createUnidadeAvulsa = useCallback(async ({ nome }) => {
+    const nomeLimpo = String(nome || "").trim();
+    if (!nomeLimpo) throw new Error("Informe o nome da unidade.");
+    const existing = (locaisRef.current || []).find((l) =>
+      l.tipoRegistro === "unidade_avulsa" &&
+      String(l.nome || "").trim().toLocaleLowerCase("pt-BR") === nomeLimpo.toLocaleLowerCase("pt-BR")
+    );
+    if (existing) return existing;
+
+    const id = `unid_${Date.now()}`;
+    const data = {
+      nome: nomeLimpo,
+      desc: "Unidade cadastrada manualmente, fora da planilha patrimonial.",
+      sessionId: "",
+      unidadeId: id,
+      unidadeIds: [id],
+      tipoRegistro: "unidade_avulsa",
+      criadoEm: new Date().toISOString(),
+    };
+    const entry = { id, _id: id, ...data };
+    if (!navigator.onLine) {
+      await offlineManager.queueOperation("save", { collection: "locais", docId: id, content: data });
+    } else {
+      await fsSet("locais", id, data);
+    }
+    const next = mergeLocaisRecords(locaisRef.current || [], [entry]);
+    locaisRef.current = next;
+    setLocais(next);
+    bumpCacheBuster();
+    try { await setCachedData("locais", next); } catch {}
+    return entry;
+  }, []);
+
   const deleteLocal = useCallback(async (l, { updateQueueStatus } = {}) => {
     const id = l?.id || l?._id;
     if (!id) return;
@@ -138,5 +208,5 @@ export function useLocais() {
     } catch {}
   }, []);
 
-  return { locais, setLocais, locaisRef, loadLocais, createLocal, deleteLocal };
+  return { locais, setLocais, locaisRef, loadLocais, createLocal, createUnidadeMontada, createUnidadeAvulsa, deleteLocal };
 }
